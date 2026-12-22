@@ -9,14 +9,14 @@
   const BOTS = ['Du', 'Mei', 'Bo', 'Lin'];
 
   let mode = 'home', G = null, net = null, view = 0, sel = [], overlay = null, busy = false, timer = 0, tt = 0;
-  let shown = '', shownAt = 0, flown = null, flyEnd = 0, hold = 0, holdFor = '';
+  let shown = '', shownAt = 0, flown = null, flyEnd = 0, drawn = [], drawnAt = 0, hold = 0, holdFor = '';
   let setup = store.get('setup') || { names: BOTS.slice(), human: [true, false, false, false] };
   let nick = store.get('nick') || '';
 
   const toast = m => { toastEl.textContent = m; clearTimeout(tt); tt = setTimeout(() => toastEl.textContent = '', 2600); };
   const cardName = c => SPEC[c] || SUIT[E.suit(c)] + ' ' + E.label(E.rank(c));
   const face = c => c > 51 ? `<svg viewBox="0 0 60 60"><use href="#x${c}"/></svg><i>${SPEC[c]}</i>` : `<b>${E.label(E.rank(c))}</b><svg viewBox="0 0 24 24"><use href="#s${E.suit(c)}"/></svg>`;
-  const card = (c, x = {}) => `<${x.act ? 'button' : 'span'} class="card${c > 51 ? ' sp' : ''}${x.cls || ''}" style="--c:${COL[E.suit(c)] || ''}"${x.act ? ` data-a="${x.act}" data-v="${c}" aria-pressed="${!!x.on}" aria-label="${cardName(c)}"` : ''}>${face(c)}</${x.act ? 'button' : 'span'}>`;
+  const card = (c, x = {}) => `<${x.act ? 'button' : 'span'} class="card${c > 51 ? ' sp' : ''}${x.cls || ''}${x.late >= 0 ? ' draw' : ''}" style="--c:${COL[E.suit(c)] || ''}${x.late >= 0 ? `;animation-delay:${x.late * 90 - (Date.now() - drawnAt)}ms` : ''}"${x.act ? ` data-a="${x.act}" data-v="${c}" aria-pressed="${!!x.on}" aria-label="${cardName(c)}"` : ''}>${face(c)}</${x.act ? 'button' : 'span'}>`;
   const btn = (a, t, o = {}) => `<button data-a="${a}"${o.v !== undefined ? ` data-v="${o.v}"` : ''}${o.cls ? ` class="${o.cls}"` : ''}${o.off ? ' disabled' : ''}>${t}</button>`;
 
   /* ---------- Wer sieht und spielt hier? ---------- */
@@ -53,7 +53,7 @@
   // Kartenrückseiten, eine je Handkarte; die Zahl steht auf der vordersten
   const backs = n => `<span class="backs" role="img" aria-label="${n} ${n === 1 ? 'Karte' : 'Karten'}">${Array.from({ length: n }, (_, i) => `<i>${i === n - 1 ? n : ''}</i>`).join('')}</span>`;
   function seatBox(p, cls) {
-    const n = G.hands[p].length, o = G.out.indexOf(p), on = (G.phase === 'play' || G.phase === 'dragon') && G.turn === p;
+    const n = E.seen(G, p).length, o = G.out.indexOf(p), on = (G.phase === 'play' || G.phase === 'dragon') && G.turn === p;
     return `<div data-seat="${p}" class="seat ${cls}${on ? ' on' : ''}"><strong>${esc(G.names[p])}</strong><span>${o >= 0 ? o + 1 + '. fertig' : backs(n)}</span>${G.call[p] ? `<span class="tag">${G.call[p] === 200 ? 'Großes Tichu' : 'Tichu'}</span>` : ''}${G.say[p] && !G.say[p].includes('Tichu') ? `<em>${G.say[p]}</em>` : ''}</div>`;
   }
   /* Stapel in der Mitte: jeder Zug liegt leicht verdreht auf den vorherigen, versetzt zu dem, der ihn gespielt hat */
@@ -103,9 +103,9 @@
   const comboSel = () => sel.length ? E.combo(sel, G.top) : null;
   function controls() {
     if (covered()) { const n = needed(); return n === undefined ? '<div class="line"><span>Der Computer spielt …</span></div>' : `<div class="line"><span>Gib das iPhone an ${esc(G.names[n])}.</span></div><div class="bar">${btn('uncover', 'Ich bin ' + esc(G.names[n]), { cls: 'go' })}</div>`; }
-    const h = G.hands[view], mine = needs(view), c = comboSel(), call = E.canCall(G, view);
+    const h = E.seen(G, view), mine = needs(view), c = comboSel(), call = E.canCall(G, view);
     const line = t => `<div class="line"><span>${t}</span><span>${G.call[view] ? `<span class="tag">${G.call[view] === 200 ? 'Großes Tichu' : 'Tichu'}</span>` : ''} ${h.length ? h.length + (h.length === 1 ? ' Karte' : ' Karten') : ''}</span></div>`;
-    if (G.phase === 'grand') return mine ? line('Großes Tichu: ±200 Punkte') + `<div class="bar">${btn('grand', 'Großes Tichu!', { v: 1, off: busy })}${btn('grand', 'Nein, weiter', { v: 0, cls: 'go', off: busy })}</div>` : line('Warte auf die anderen …');
+    if (G.phase === 'grand') return mine ? line('Großes Tichu: ±200 Punkte') + `<div class="bar">${btn('grand', 'Großes Tichu!', { v: 1, off: busy })}${btn('grand', 'Karten aufnehmen', { v: 0, cls: 'go', off: busy })}</div>` : line('Warte auf die anderen …');
     if (G.phase === 'pass') return mine ? line(`${sel.length} von 3 gewählt`) + `<div class="bar">${call ? btn('tichu', 'Tichu!', { off: busy }) : ''}${btn('tip', 'Tipp')}${btn('give3', 'Schieben', { cls: 'go', off: sel.length < 3 || busy })}</div>` : line('Warte auf die anderen …');
     if (G.phase === 'score' || G.phase === 'over') return line('Runde beendet');
     if (!h.length) return line(G.out[0] === view ? 'Du bist zuerst fertig!' : 'Du bist fertig.');
@@ -116,9 +116,9 @@
       `<div class="bar">${call ? btn('tichu', 'Tichu!', { off: busy }) : ''}${btn('tip', 'Tipp', { off: !mine })}${btn('pass', 'Passen', { off: !mine || !G.top || must || busy })}${btn('play', bomb ? 'Bombe!' : 'Spielen', { cls: 'go', off: !ok || busy })}</div>`;
   }
   function handBox() {
-    if (covered()) return `<div class="hand" aria-hidden="true">${G.hands[view].map(() => '<span class="card back"></span>').join('')}</div>`;
+    if (covered()) return `<div class="hand" aria-hidden="true">${E.seen(G, view).map(() => '<span class="card back"></span>').join('')}</div>`;
     const fresh = G.phase === 'play' && G.got[view] && G.hands[view].length === 14 ? G.got[view] : [];
-    return `<div class="hand">${E.sort(E.seen(G, view)).map(c => card(c, { act: 'card', on: sel.includes(c), cls: (sel.includes(c) ? ' sel' : '') + (fresh.includes(c) ? ' new' : '') })).join('')}</div>`;
+    return `<div class="hand">${E.sort(E.seen(G, view)).map(c => card(c, { act: 'card', on: sel.includes(c), late: Date.now() - drawnAt < 900 ? drawn.indexOf(c) : -1, cls: (sel.includes(c) ? ' sel' : '') + (fresh.includes(c) ? ' new' : '') })).join('')}</div>`;
   }
   const team = t => esc(G.names[t]) + ' & ' + esc(G.names[t + 2]);
   function gamePage() {
@@ -270,7 +270,7 @@
       render();
     },
     ungive(v) { if (sel[v] !== undefined) sel.splice(v, 1); render(); },
-    grand(v) { run({ t: 'grand', p: view, yes: !!v }); },
+    grand(v) { drawn = G.hands[view].slice(8); drawnAt = Date.now(); run({ t: 'grand', p: view, yes: !!v }); },
     tichu() { const keep = sel; run({ t: 'tichu', p: view }).then(() => { sel = keep; render(); }); },
     give3() { run({ t: 'give3', p: view, cards: sel.slice() }); },
     tip() {
