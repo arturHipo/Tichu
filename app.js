@@ -106,14 +106,14 @@
     const h = E.seen(G, view), mine = needs(view), c = comboSel(), call = E.canCall(G, view);
     const line = t => `<div class="line"><span>${t}</span><span>${G.call[view] ? `<span class="tag">${G.call[view] === 200 ? 'Großes Tichu' : 'Tichu'}</span>` : ''} ${h.length ? h.length + (h.length === 1 ? ' Karte' : ' Karten') : ''}</span></div>`;
     if (G.phase === 'grand') return mine ? line('Großes Tichu: ±200 Punkte') + `<div class="bar">${btn('grand', 'Großes Tichu!', { v: 1, off: busy })}${btn('grand', 'Karten aufnehmen', { v: 0, cls: 'go', off: busy })}</div>` : line('Warte auf die anderen …');
-    if (G.phase === 'pass') return mine ? line(`${sel.length} von 3 gewählt`) + `<div class="bar">${call ? btn('tichu', 'Tichu!', { cls: 'sm', off: busy }) : ''}${btn('tip', '?', { cls: 'q', say: 'Tipp' })}${btn('give3', 'Schieben', { cls: 'go big', off: sel.length < 3 || busy })}</div>` : line('Warte auf die anderen …');
+    if (G.phase === 'pass') return mine ? line(`${sel.length} von 3 gewählt`) + `<div class="bar">${btn('tip', '?', { cls: 'q', say: 'Tipp' })}${call ? btn('tichu', 'Tichu!', { cls: 'sm', off: busy }) : ''}${btn('give3', 'Schieben', { cls: 'go big', off: sel.length < 3 || busy })}</div>` : line('Warte auf die anderen …');
     if (G.phase === 'score' || G.phase === 'over') return line('Runde beendet');
     if (!h.length) return line(G.out[0] === view ? 'Du bist zuerst fertig!' : 'Du bist fertig.');
     const bomb = !mine && c && c.bomb && G.top && E.beats(c, G.top);
     const ok = bomb || (mine && G.phase === 'play' && c && E.beats(c, G.top) && c.rank + (c.type === 'dog') > 0);
     const must = mine && E.mustWish(G, view);
     return line(sel.length ? (c ? comboText(c) : 'Keine gültige Kombination') : must ? `Erfülle den Wunsch: ${E.label(G.wish)}` : mine ? 'Du bist dran' : G.names[G.turn] && esc(G.names[G.turn]) + ' ist dran') +
-      `<div class="bar">${call ? btn('tichu', 'Tichu!', { cls: 'sm', off: busy }) : ''}${btn('tip', '?', { cls: 'q', say: 'Tipp', off: !mine })}${btn('pass', 'Passen', { off: !mine || !G.top || must || busy })}${btn('play', bomb ? 'Bombe!' : 'Spielen', { cls: 'go big', off: !ok || busy })}</div>`;
+      `<div class="bar">${btn('tip', '?', { cls: 'q', say: 'Tipp', off: !mine })}${call ? btn('tichu', 'Tichu!', { cls: 'sm', off: busy }) : ''}${btn('pass', 'Passen', { off: !mine || !G.top || must || busy })}${btn('play', bomb ? 'Bombe!' : 'Spielen', { cls: 'go big', off: !ok || busy })}</div>`;
   }
   function handBox() {
     if (covered()) return `<div class="hand" aria-hidden="true">${E.seen(G, view).map(() => '<span class="card back"></span>').join('')}</div>`;
