@@ -17,7 +17,7 @@
   const cardName = c => SPEC[c] || SUIT[E.suit(c)] + ' ' + E.label(E.rank(c));
   const face = c => c > 51 ? `<svg viewBox="0 0 60 60"><use href="#x${c}"/></svg><i>${SPEC[c]}</i>` : `<b>${E.label(E.rank(c))}</b><svg viewBox="0 0 24 24"><use href="#s${E.suit(c)}"/></svg>`;
   const card = (c, x = {}) => `<${x.act ? 'button' : 'span'} class="card${c > 51 ? ' sp' : ''}${x.cls || ''}${x.late >= 0 ? ' draw' : ''}" style="--c:${COL[E.suit(c)] || ''}${x.late >= 0 ? `;animation-delay:${x.late * 90 - (Date.now() - drawnAt)}ms` : ''}"${x.act ? ` data-a="${x.act}" data-v="${c}" aria-pressed="${!!x.on}" aria-label="${cardName(c)}"` : ''}>${face(c)}</${x.act ? 'button' : 'span'}>`;
-  const btn = (a, t, o = {}) => `<button data-a="${a}"${o.v !== undefined ? ` data-v="${o.v}"` : ''}${o.cls ? ` class="${o.cls}"` : ''}${o.off ? ' disabled' : ''}>${t}</button>`;
+  const btn = (a, t, o = {}) => `<button data-a="${a}"${o.v !== undefined ? ` data-v="${o.v}"` : ''}${o.cls ? ` class="${o.cls}"` : ''}${o.say ? ` aria-label="${o.say}"` : ''}${o.off ? ' disabled' : ''}>${t}</button>`;
 
   /* ---------- Wer sieht und spielt hier? ---------- */
   const humans = () => [0, 1, 2, 3].filter(p => !G.bots[p]);
@@ -106,14 +106,14 @@
     const h = E.seen(G, view), mine = needs(view), c = comboSel(), call = E.canCall(G, view);
     const line = t => `<div class="line"><span>${t}</span><span>${G.call[view] ? `<span class="tag">${G.call[view] === 200 ? 'Großes Tichu' : 'Tichu'}</span>` : ''} ${h.length ? h.length + (h.length === 1 ? ' Karte' : ' Karten') : ''}</span></div>`;
     if (G.phase === 'grand') return mine ? line('Großes Tichu: ±200 Punkte') + `<div class="bar">${btn('grand', 'Großes Tichu!', { v: 1, off: busy })}${btn('grand', 'Karten aufnehmen', { v: 0, cls: 'go', off: busy })}</div>` : line('Warte auf die anderen …');
-    if (G.phase === 'pass') return mine ? line(`${sel.length} von 3 gewählt`) + `<div class="bar">${call ? btn('tichu', 'Tichu!', { off: busy }) : ''}${btn('tip', 'Tipp')}${btn('give3', 'Schieben', { cls: 'go', off: sel.length < 3 || busy })}</div>` : line('Warte auf die anderen …');
+    if (G.phase === 'pass') return mine ? line(`${sel.length} von 3 gewählt`) + `<div class="bar">${call ? btn('tichu', 'Tichu!', { cls: 'sm', off: busy }) : ''}${btn('tip', '?', { cls: 'q', say: 'Tipp' })}${btn('give3', 'Schieben', { cls: 'go big', off: sel.length < 3 || busy })}</div>` : line('Warte auf die anderen …');
     if (G.phase === 'score' || G.phase === 'over') return line('Runde beendet');
     if (!h.length) return line(G.out[0] === view ? 'Du bist zuerst fertig!' : 'Du bist fertig.');
     const bomb = !mine && c && c.bomb && G.top && E.beats(c, G.top);
     const ok = bomb || (mine && G.phase === 'play' && c && E.beats(c, G.top) && c.rank + (c.type === 'dog') > 0);
     const must = mine && E.mustWish(G, view);
     return line(sel.length ? (c ? comboText(c) : 'Keine gültige Kombination') : must ? `Erfülle den Wunsch: ${E.label(G.wish)}` : mine ? 'Du bist dran' : G.names[G.turn] && esc(G.names[G.turn]) + ' ist dran') +
-      `<div class="bar">${call ? btn('tichu', 'Tichu!', { off: busy }) : ''}${btn('tip', 'Tipp', { off: !mine })}${btn('pass', 'Passen', { off: !mine || !G.top || must || busy })}${btn('play', bomb ? 'Bombe!' : 'Spielen', { cls: 'go', off: !ok || busy })}</div>`;
+      `<div class="bar">${call ? btn('tichu', 'Tichu!', { cls: 'sm', off: busy }) : ''}${btn('tip', '?', { cls: 'q', say: 'Tipp', off: !mine })}${btn('pass', 'Passen', { off: !mine || !G.top || must || busy })}${btn('play', bomb ? 'Bombe!' : 'Spielen', { cls: 'go big', off: !ok || busy })}</div>`;
   }
   function handBox() {
     if (covered()) return `<div class="hand" aria-hidden="true">${E.seen(G, view).map(() => '<span class="card back"></span>').join('')}</div>`;
@@ -141,7 +141,7 @@
   }
   const RULES = `<h3>Ziel</h3><p>Werdet eure Karten los und sammelt Punkte. Du spielst mit der Person gegenüber.</p>
     <h3>Vor dem Spiel</h3><ul><li>Nach acht Karten darfst du Großes Tichu ansagen (±200).</li><li>Jeder schiebt jedem Mitspieler eine Karte.</li><li>Tichu (±100) geht bis zu deiner ersten gespielten Karte. Beides zählt nur, wenn du selbst als Erster fertig bist.</li></ul>
-    <h3>Kombinationen</h3><ul><li>Einzelkarte, Paar, Drilling, Full House</li><li>Straße: mindestens fünf Werte in Folge</li><li>Treppe: mindestens zwei Paare in Folge</li><li>Nur die gleiche Art mit gleich vielen Karten und höherem Wert schlägt.</li></ul>
+    <p>Mit „?“ bekommst du einen Tipp.</p><h3>Kombinationen</h3><ul><li>Einzelkarte, Paar, Drilling, Full House</li><li>Straße: mindestens fünf Werte in Folge</li><li>Treppe: mindestens zwei Paare in Folge</li><li>Nur die gleiche Art mit gleich vielen Karten und höherem Wert schlägt.</li></ul>
     <h3>Bomben</h3><p>Vier Gleiche oder eine Straße in einer Farbe schlagen alles, auch wenn du nicht dran bist. Wähle dazu die Karten und tippe auf „Bombe!“. Die längere Straßen-Bombe ist stärker. Spielt ihr zu mehreren an einem iPhone, bombst du nur im eigenen Zug.</p>
     <h3>Sonderkarten</h3><ul><li>Eins (Mah Jong): beginnt und darf einen Wert wünschen.</li><li>Hund: gibt das Ausspiel an den Partner.</li><li>Phönix: Joker, aber nicht in Bomben. Einzeln einen halben Wert höher als die letzte Karte. Zählt −25.</li><li>Drache: höchste Einzelkarte, zählt 25. Den gewonnenen Stich bekommt ein Gegner.</li></ul>
     <h3>Abrechnung</h3><ul><li>Fünfer 5, Zehner und Könige 10 Punkte.</li><li>Der Letzte gibt seine Handkarten den Gegnern und seine Stiche dem Ersten.</li><li>Werden beide Partner Erster und Zweiter, gibt es 200 Punkte und die Karten zählen nicht.</li></ul>`;
