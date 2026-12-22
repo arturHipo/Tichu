@@ -133,7 +133,7 @@
   function endTrick(s, to) {
     const by = s.top.by, cards = s.trick.flatMap(t => t.cards);
     s.won[to].push(...cards);
-    s.last = { by, to, cards: s.trick[s.trick.length - 1].cards, pts: sum(cards) };
+    s.last = { by, to, cards: s.trick[s.trick.length - 1].cards, plays: s.trick, pts: sum(cards) };
     s.top = null; s.trick = []; s.say = ['', '', '', ''];
     if (s.out.length === 3) return finish(s);
     s.phase = 'play';
@@ -199,7 +199,10 @@
       if (s.wish && hasWish(a.cards, s.wish)) s.wish = 0;
       if (a.cards.includes(MJ) && a.wish >= 2 && a.wish <= 14) s.wish = Math.floor(a.wish);
       if (!s.hands[p].length) s.out.push(p);
-      if (s.out.length === 2 && s.out[0] % 2 === s.out[1] % 2) { finish(s); }
+      if (s.out.length === 2 && s.out[0] % 2 === s.out[1] % 2) {
+        if (c.type !== 'dog') { s.top = Object.assign(c, { by: p }); s.trick.push({ by: p, cards: a.cards.slice() }); } // letzte Karte bleibt sichtbar
+        finish(s);
+      }
       else if (c.type === 'dog') {
         const m = (p + 2) % 4;
         s.last = { by: p, to: m, cards: a.cards, dog: true };

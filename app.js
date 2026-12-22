@@ -9,6 +9,7 @@
   const BOTS = ['Du', 'Mei', 'Bo', 'Lin'];
 
   let mode = 'home', G = null, net = null, view = 0, sel = [], overlay = null, busy = false, timer = 0, tt = 0;
+  let shown = '', shownAt = 0, flown = null, flyEnd = 0, hold = 0, holdFor = '';
   let setup = store.get('setup') || { names: BOTS.slice(), human: [true, false, false, false] };
   let nick = store.get('nick') || '';
 
@@ -53,17 +54,50 @@
   const backs = n => `<span class="backs" role="img" aria-label="${n} ${n === 1 ? 'Karte' : 'Karten'}">${Array.from({ length: n }, (_, i) => `<i>${i === n - 1 ? n : ''}</i>`).join('')}</span>`;
   function seatBox(p, cls) {
     const n = G.hands[p].length, o = G.out.indexOf(p), on = (G.phase === 'play' || G.phase === 'dragon') && G.turn === p;
-    return `<div class="seat ${cls}${on ? ' on' : ''}"><strong>${esc(G.names[p])}</strong><span>${o >= 0 ? o + 1 + '. fertig' : backs(n)}</span>${G.call[p] ? `<span class="tag">${G.call[p] === 200 ? 'Großes Tichu' : 'Tichu'}</span>` : ''}${G.say[p] && !G.say[p].includes('Tichu') ? `<em>${G.say[p]}</em>` : ''}</div>`;
+    return `<div data-seat="${p}" class="seat ${cls}${on ? ' on' : ''}"><strong>${esc(G.names[p])}</strong><span>${o >= 0 ? o + 1 + '. fertig' : backs(n)}</span>${G.call[p] ? `<span class="tag">${G.call[p] === 200 ? 'Großes Tichu' : 'Tichu'}</span>` : ''}${G.say[p] && !G.say[p].includes('Tichu') ? `<em>${G.say[p]}</em>` : ''}</div>`;
+  }
+  /* Stapel in der Mitte: jeder Zug liegt leicht verdreht auf den vorherigen, versetzt zu dem, der ihn gespielt hat */
+  const DIR = [[0, 1], [1, 0], [0, -1], [-1, 0]], TILT = [-4, 3, -2, 5, -6, 2, 4, -3];
+  const playsOf = l => l.plays || [{ by: l.by, cards: l.cards }];
+  function pile(plays, fresh) {
+    const w = 50, room = Math.min(innerWidth, 620) * .56 - 36, from = Math.max(0, plays.length - 7);
+    return plays.slice(from).map((t, j) => {
+      const i = from + j, n = t.cards.length, ov = n > 1 ? Math.min(4, (room - w) / (n - 1) - w) : 0, [x, y] = DIR[(t.by - view + 4) % 4];
+      const age = Date.now() - shownAt, move = fresh && i === plays.length - 1 && age < 300;
+      return `<div class="row${move ? ' in' : ''}" style="--w:${w}px;--ov:${ov}px;--x:${x * 9}px;--y:${y * 9}px;--r:${TILT[i % 8]}deg;--fx:${x * 130}px;--fy:${y * 150}px;animation-delay:-${age}ms">${E.sort(t.cards).map(c => card(c)).join('')}</div>`;
+    }).join('');
+  }
+  /* Der fertige Stich gleitet zum Gewinner. Liegt außerhalb von #app, damit Neuzeichnen ihn nicht abbricht. */
+  const flyEl = document.getElementById('fly');
+  function fly(l) {
+    const spot = app.querySelector('.pile'), goal = l.to === view ? app.querySelector('.me .line') : app.querySelector(`[data-seat="${l.to}"]`);
+    if (!spot || !goal) return;
+    const a = spot.getBoundingClientRect(), b = goal.getBoundingClientRect(), wait = 750, run = 650;
+    flyEl.innerHTML = `<div class="pile" style="position:absolute;left:${a.left}px;top:${a.top}px;width:${a.width}px;height:${a.height}px">${pile(playsOf(l))}</div>`;
+    const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+    const to = `translate(${b.left + b.width / 2 - a.left - a.width / 2}px,${b.top + b.height / 2 - a.top - a.height / 2}px) scale(.3)`;
+    const el = flyEl.firstChild, an = el.animate(calm ? [{ opacity: 1 }, { opacity: 0 }] : [{ transform: 'none', opacity: 1 }, { opacity: 1, offset: .7 }, { transform: to, opacity: 0 }], { delay: wait, duration: calm ? 200 : run, easing: 'ease-in', fill: 'forwards' });
+    an.onfinish = () => el.remove();
+    flyEnd = Date.now() + wait + run;
+  }
+  // Neu gelegte Karten und fertige Stiche erkennen; first = Partie gerade geöffnet, dann nichts abspielen
+  function motion(first) {
+    const top = G.top ? G.round + ':' + G.trick[G.trick.length - 1].cards : '';
+    if (top !== shown) { shown = top; shownAt = first ? 0 : Date.now(); if (top && !first) flyEl.replaceChildren(); }
+    const l = G.last ? G.round + ':' + playsOf(G.last).map(t => t.cards) : '', go = l && l !== flown && !first;
+    flown = l;
+    const end = G.phase === 'score' || G.phase === 'over' ? G.v + G.phase : '';
+    if (end !== holdFor) { holdFor = end; hold = end && !first ? Date.now() + (go ? 1700 : 1300) : 0; if (hold) setTimeout(() => { if (holdFor === end) { hold = 0; if (mode === 'game') render(); } }, go ? 1700 : 1300); }
+    return go;
   }
   function trickBox() {
     if (G.phase === 'pass' && !covered() && !G.gave[view]) return `<div class="trick"><p>Schiebe jedem eine Karte. Tippe unten drei Karten an.</p><div class="give">${[[2, 'links', 3], [1, 'Partner', 2], [0, 'rechts', 1]].map(([i, t, d]) => { const c = give()[i]; return `<button data-a="ungive" data-v="${i}">${c === undefined ? '<span class="slot"></span>' : card(c)}<span>${esc(G.names[(view + d) % 4])}</span></button>`; }).join('')}</div></div>`;
     if (G.phase === 'grand' || G.phase === 'pass') return `<div class="trick"><p>${G.phase === 'grand' ? 'Erst acht Karten ansehen: Großes Tichu wagen?' : 'Karten werden geschoben …'}</p></div>`;
-    const old = !G.top && G.last, cs = G.top ? G.trick[G.trick.length - 1].cards : old ? G.last.cards : null;
+    const old = !G.top && G.last, cs = G.top || old;
     const wish = G.wish ? `<span class="tag">Wunsch: ${E.label(G.wish)}</span>` : '';
-    if (!cs) return `<div class="trick">${wish}<p>${G.turn === view ? 'Du spielst aus.' : esc(G.names[G.turn]) + ' spielt aus.'}</p></div>`;
-    const w = 50, room = Math.min(innerWidth, 620) * .56 - 36, ov = cs.length > 1 ? Math.min(4, (room - w) / (cs.length - 1) - w) : 0;
+    if (!cs) return `<div class="trick">${wish}<p>${G.phase !== 'play' ? '' : G.turn === view ? 'Du spielst aus.' : esc(G.names[G.turn]) + ' spielt aus.'}</p></div>`;
     const text = G.top ? `${comboText(G.top)} von ${esc(G.names[G.top.by])}, Stich: ${E.sum(G.trick.flatMap(t => t.cards))}` : G.last.dog ? `Der Hund gibt an ${esc(G.names[G.last.to])} ab` : `${esc(G.names[G.last.by])} gewinnt${G.last.to !== G.last.by ? ', Stich geht an ' + esc(G.names[G.last.to]) : ''} (${G.last.pts})`;
-    return `<div class="trick${old ? ' old' : ''}">${wish}<div class="row" style="--w:${w}px;--ov:${ov}px">${E.sort(cs).map(c => card(c)).join('')}</div><p>${text}</p></div>`;
+    return `<div class="trick">${wish}<div class="pile">${G.top ? pile(G.trick, true) : ''}</div><p>${text}</p></div>`;
   }
   const give = () => sel; // Reihenfolge: rechts, Partner, links
   const comboSel = () => sel.length ? E.combo(sel, G.top) : null;
@@ -73,6 +107,7 @@
     const line = t => `<div class="line"><span>${t}</span><span>${G.call[view] ? `<span class="tag">${G.call[view] === 200 ? 'Großes Tichu' : 'Tichu'}</span>` : ''} ${h.length ? h.length + (h.length === 1 ? ' Karte' : ' Karten') : ''}</span></div>`;
     if (G.phase === 'grand') return mine ? line('Großes Tichu: ±200 Punkte') + `<div class="bar">${btn('grand', 'Großes Tichu!', { v: 1, off: busy })}${btn('grand', 'Nein, weiter', { v: 0, cls: 'go', off: busy })}</div>` : line('Warte auf die anderen …');
     if (G.phase === 'pass') return mine ? line(`${sel.length} von 3 gewählt`) + `<div class="bar">${call ? btn('tichu', 'Tichu!', { off: busy }) : ''}${btn('tip', 'Tipp')}${btn('give3', 'Schieben', { cls: 'go', off: sel.length < 3 || busy })}</div>` : line('Warte auf die anderen …');
+    if (G.phase === 'score' || G.phase === 'over') return line('Runde beendet');
     if (!h.length) return line(G.out[0] === view ? 'Du bist zuerst fertig!' : 'Du bist fertig.');
     const bomb = !mine && c && c.bomb && G.top && E.beats(c, G.top);
     const ok = bomb || (mine && G.phase === 'play' && c && E.beats(c, G.top) && c.rank + (c.type === 'dog') > 0);
@@ -98,6 +133,7 @@
     if (!G || mode !== 'game') return '';
     if (G.phase === 'dragon' && G.turn === view && !covered()) return `<h2>Drachenstich!</h2><p>Der Drache gewinnt, aber der Stich mit ${E.sum(G.trick.flatMap(t => t.cards))} Punkten geht an einen Gegner. An wen?</p>${[1, 3].map(d => (view + d) % 4).map(p => btn('dragon', `${esc(G.names[p])} (${G.hands[p].length} Karten)`, { v: p, off: busy })).join('')}`;
     if (G.phase === 'score' || G.phase === 'over') {
+      if (Date.now() < hold) return ''; // erst den letzten Stich zeigen
       const r = G.res, a = view % 2, o = [a, 1 - a], pm = x => x > 0 ? '+' + x : x, won = G.scores[a] > G.scores[1 - a];
       return `<h2>${G.phase === 'over' ? (won ? 'Ihr gewinnt!' : 'Die anderen gewinnen') : r.dbl ? 'Doppelsieg' : 'Runde ' + G.round}</h2><p>${esc(G.names[r.first])} war zuerst fertig.</p><table><tr><th>Team</th>${o.map(t => `<th>${team(t)}</th>`).join('')}</tr><tr><td>${r.dbl ? 'Doppelsieg' : 'Kartenpunkte'}</td>${o.map(t => `<td>${r.pts[t]}</td>`).join('')}</tr><tr><td>Ansagen</td>${o.map(t => `<td>${pm(r.calls[t])}</td>`).join('')}</tr><tr class="tot"><td>Gesamt</td>${o.map(t => `<td>${G.scores[t]}</td>`).join('')}</tr></table>${G.phase === 'over' ? btn('again', 'Neue Partie', { cls: 'go', off: busy }) + btn(net ? 'leavenet' : 'home', 'Zum Startbild', { cls: 'quiet' }) : btn('next', 'Nächste Runde', { cls: 'go', off: busy })}`;
     }
@@ -121,16 +157,20 @@
   }
 
   /* ---------- Spielablauf ---------- */
+  let playing = null; // Partie, deren Bewegungen gerade verfolgt werden
   function follow() { // nach jeder Änderung: Ansicht, Speichern, Computerzug
     clearTimeout(timer);
-    if (!G || mode !== 'game') return render();
+    if (!G || mode !== 'game') { playing = null; flyEl.replaceChildren(); return render(); }
     if (!net) { store.set('game', G); if (!shared()) view = humans()[0] ?? 0; }
+    const id = net ? net.code : 'lokal', go = motion(playing !== id); playing = id;
     render();
+    if (go) fly(G.last);
     const a = E.bot(G); if (!a) return;
     const quick = G.phase === 'grand' || G.phase === 'pass';
     const mayBomb = !shared() && G.phase === 'play' && G.top && G.turn !== view && G.top.by % 2 !== view % 2 && E.moves(G.hands[view], G.top).some(m => m.c.bomb);
     let wait = quick ? 120 : mayBomb ? 2600 : 1000;
     if (net) { const first = net.data.seats.findIndex(Boolean); if (first !== view) wait += 4000 + view * 700; }
+    if (!G.top) wait = Math.max(wait, flyEnd - Date.now() + 250);
     const v = G.v;
     timer = setTimeout(() => { if (G && G.v === v) run(a, v); }, wait);
   }
@@ -208,14 +248,14 @@
     }, () => { if (net === n) toast('Verbindung verloren. Öffne den Tisch neu.'); });
     try { history.replaceState(null, '', '#tisch-' + n.code.toLowerCase()); } catch { /* nur Komfort */ }
   }
-  function leave() { net?.stop?.(); net = null; G = null; mode = 'home'; overlay = null; sel = []; busy = false; clearTimeout(timer); try { history.replaceState(null, '', '#start'); } catch { /* nur Komfort */ } render(); }
+  function leave() { playing = null; flyEl.replaceChildren(); net?.stop?.(); net = null; G = null; mode = 'home'; overlay = null; sel = []; busy = false; clearTimeout(timer); try { history.replaceState(null, '', '#start'); } catch { /* nur Komfort */ } render(); }
   const readNick = () => { nick = (document.getElementById('nick')?.value || nick).trim().slice(0, 12); if (!nick) { toast('Gib zuerst deinen Namen ein.'); return false; } store.set('nick', nick); return true; };
   const newGame = d => { const used = new Set(d.seats.filter(Boolean).map(s => s.name)), free = ['Mei', 'Bo', 'Lin', 'Hana', 'Tao'].filter(x => !used.has(x)); d.game = JSON.stringify(E.create(d.seats.map(s => s ? s.name : free.shift()), d.seats.map(s => !s))); };
 
   /* ---------- Eingaben ---------- */
   const startLocal = s => { net = null; G = E.create(s.names.map((n, i) => n.trim() || 'Platz ' + (i + 1)), s.human.map(x => !x)); view = Math.max(0, s.human.indexOf(true)); mode = 'game'; overlay = null; sel = []; follow(); };
   const on = {
-    home() { clearTimeout(timer); G = null; mode = 'home'; overlay = null; render(); },
+    home() { clearTimeout(timer); playing = null; flyEl.replaceChildren(); G = null; mode = 'home'; overlay = null; render(); },
     solo() { startLocal({ names: BOTS, human: [true, false, false, false] }); },
     resume() { G = store.get('game'); if (!G) return render(); view = humans()[0] ?? 0; mode = 'game'; overlay = null; sel = []; follow(); },
     setup() { mode = 'setup'; render(); },
