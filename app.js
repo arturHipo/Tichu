@@ -49,9 +49,11 @@
     return `<section class="page"><h2>Euer Tisch</h2><div><p>Diesen Code geben die anderen ein:</p><p class="code">${esc(net.code)}</p></div><div class="seats">${d.seats.map((s, i) => `<div class="${i % 2 ? '' : 'a'}"><span>Team ${i % 2 ? 'B' : 'A'}<br><strong>${s ? esc(s.name) + (i === me ? ' (du)' : '') : 'Computer'}</strong></span>${s ? '' : btn('take', 'Hier sitzen', { v: i, off: busy })}</div>`).join('')}</div>
       <div class="menu">${d.game ? '<p>Die Partie läuft schon. Du kannst einen Computerplatz übernehmen.</p>' : btn('startnet', 'Partie starten', { cls: 'go', off: me < 0 || busy })}${btn('leavenet', 'Tisch verlassen', { cls: 'quiet' })}</div></section>`;
   }
+  // Kartenrückseiten, eine je Handkarte; die Zahl steht auf der vordersten
+  const backs = n => `<span class="backs" role="img" aria-label="${n} ${n === 1 ? 'Karte' : 'Karten'}">${Array.from({ length: n }, (_, i) => `<i>${i === n - 1 ? n : ''}</i>`).join('')}</span>`;
   function seatBox(p, cls) {
     const n = G.hands[p].length, o = G.out.indexOf(p), on = (G.phase === 'play' || G.phase === 'dragon') && G.turn === p;
-    return `<div class="seat ${cls}${on ? ' on' : ''}"><strong>${esc(G.names[p])}</strong><span>${o >= 0 ? o + 1 + '. fertig' : n + (n === 1 ? ' Karte' : ' Karten')}</span>${G.call[p] ? `<span class="tag">${G.call[p] === 200 ? 'Großes Tichu' : 'Tichu'}</span>` : ''}${G.say[p] && !G.say[p].includes('Tichu') ? `<em>${G.say[p]}</em>` : ''}</div>`;
+    return `<div class="seat ${cls}${on ? ' on' : ''}"><strong>${esc(G.names[p])}</strong><span>${o >= 0 ? o + 1 + '. fertig' : backs(n)}</span>${G.call[p] ? `<span class="tag">${G.call[p] === 200 ? 'Großes Tichu' : 'Tichu'}</span>` : ''}${G.say[p] && !G.say[p].includes('Tichu') ? `<em>${G.say[p]}</em>` : ''}</div>`;
   }
   function trickBox() {
     if (G.phase === 'pass' && !covered() && !G.gave[view]) return `<div class="trick"><p>Schiebe jedem eine Karte. Tippe unten drei Karten an.</p><div class="give">${[[2, 'links', 3], [1, 'Partner', 2], [0, 'rechts', 1]].map(([i, t, d]) => { const c = give()[i]; return `<button data-a="ungive" data-v="${i}">${c === undefined ? '<span class="slot"></span>' : card(c)}<span>${esc(G.names[(view + d) % 4])}</span></button>`; }).join('')}</div></div>`;
